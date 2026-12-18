@@ -1,0 +1,12 @@
+name: wic_app
+title: WIC App
+username: farshad.ebrahimi
+account: farshad.ebrahimi
+server: pwdrstudio.phila.gov
+hostUrl: https://pwdrstudio.phila.gov/__api__
+appId: 684
+bundleId: 5346
+url: https://pwdrstudio.phila.gov/content/fba5a6e1-0ff4-4197-abf2-2f56abfbe2ef/
+version: 1
+asMultiple: FALSE
+asStatic: FALSE

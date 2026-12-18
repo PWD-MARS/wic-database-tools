@@ -130,7 +130,7 @@ last_update <- dbGetQuery(mars_con, "SELECT max(date) as date FROM log.tbl_scrip
   dplyr::pull() %>%
   as.Date()
 
-## 0.5 Map and documentation helpers ----
+## 0.5 Map, documentation and table-highlight helpers ----
 # Build the base map (shared by the initial render and the Re-Draw Map button)
 build_basemap <- function() {
   label_style <- labelOptions(style = list("font-weight" = "bold", "font-size" = "14px"))
@@ -183,6 +183,46 @@ release_card <- function(version, date, summary = NULL, groups) {
     })
   )
 }
+
+# Cell-level highlighting for reactable columns (colors only the cell, not the row)
+# `color_map` is a named character vector: cell value -> background color
+highlight_cell_style <- function(color_map, variant = c("solid", "soft")) {
+  variant <- match.arg(variant)
+  function(value) {
+    col <- unname(color_map[as.character(value)])
+    if (length(col) == 0 || is.na(col)) {
+      return(NULL)
+    }
+    if (variant == "solid") {
+      # Solid fill, bold white text, centered (System Status, WIC Status)
+      list(backgroundColor = col, color = "white", fontWeight = "bold", textAlign = "center")
+    } else {
+      # Soft tint with a thick colored left edge, regular white text, left-aligned (Phase)
+      list(backgroundColor = paste0(col, "55"), color = "white", fontWeight = "normal", borderLeft = paste0("6px solid ", col))
+    }
+  }
+}
+
+# Landing page highlight colors (values not listed here are left unhighlighted)
+status_colors <- c(
+  "Not Suspected" = "#2ca02c", # green
+  "Investigation Complete" = "#1f77b4" # blue
+)
+# Every other system status gets its own color (none repeat green/blue)
+other_statuses <- setdiff(status_choice, names(status_colors))
+other_status_palette <- c("#6a3d9a", "#008b8b", "#3f51b5", "#00838f", "#7cb342", "#455a64", "#9c27b0", "#00695c")
+status_colors <- c(status_colors, setNames(rep_len(other_status_palette, length(other_statuses)), other_statuses))
+phase_colors <- c(
+  "Post-Construction" = "#d62728", # red
+  "Construction" = "#ff7f0e" # orange
+)
+# Every other construction phase gets its own color (none repeat red/orange)
+other_phases <- setdiff(conphase_list, names(phase_colors))
+other_phase_palette <- c("#f5c518", "#e91e8c", "#a0522d", "#ff8a65", "#c2185b", "#d4a017", "#8d6e63", "#ff5722")
+phase_colors <- c(phase_colors, setNames(rep_len(other_phase_palette, length(other_phases)), other_phases))
+
+# WIC (work order) status colors; same colors the row highlighting used before
+wo_status_colors <- c("Non-issue" = "darkgreen", "Issue" = "red")
 
 # 1.0 Define UI ----
 ui <- tagList(
@@ -495,7 +535,8 @@ server <- function(input, output, session) {
         `Workorder ID` = colDef(width = 120),
         `Dist. Property (ft)` = colDef(width = 140, style = list(textAlign = "center")),
         `Dist. Footprint (ft)` = colDef(width = 140, style = list(textAlign = "center")),
-        Phase = colDef(width = 150)
+        Phase = colDef(width = 150, style = highlight_cell_style(phase_colors, "soft")),
+        `System Status` = colDef(style = highlight_cell_style(status_colors))
       )
     )
   )
@@ -769,7 +810,9 @@ server <- function(input, output, session) {
         `Dist.Prop (ft)` = colDef(width = 100, style = list(textAlign = "center")),
         `Dist.Ftp (ft)` = colDef(width = 100, style = list(textAlign = "center")),
         `Days from` = colDef(style = list(textAlign = "center")),
-        Phase = colDef(width = 130)
+        Phase = colDef(width = 130),
+        # Highlight only the WIC Status cell (not the whole row)
+        `WIC Status` = colDef(style = highlight_cell_style(wo_status_colors))
       ),
       details = function(index) {
         cw_wic_nested_notes <- wic_comments[wic_comments$workorder_id == rv$wo_stat()$workorder_id[index], ]
@@ -781,20 +824,16 @@ server <- function(input, output, session) {
         htmltools::div(
           style = "padding: 1rem",
           reactable(cw_wic_nested_notes,
-                    list(`Cityworks Comments on the Workorder:` = colDef(html = TRUE, style = list(color = "#F5DEB3", fontWeight = "bold"))),
+                    list(`Cityworks Comments on the Workorder:` = colDef(
+                      html = TRUE,
+                      style = list(color = "#F5DEB3", fontWeight = "bold"),
+                      # No highlight on the nested table title (overrides the global .rt-th green)
+                      headerStyle = list(backgroundColor = "transparent", color = "#F5DEB3")
+                    )),
                     theme = darkly(),
                     outlined = TRUE
           )
         )
-      },
-      rowStyle = function(index) {
-        if (rv$wo_stat()$wo_status[index] == "Non-issue") {
-          list(backgroundColor = "darkgreen")
-        } else if (rv$wo_stat()$wo_status[index] == "Issue") {
-          list(backgroundColor = "red")
-        } else {
-          NULL
-        }
       }
     )
   )

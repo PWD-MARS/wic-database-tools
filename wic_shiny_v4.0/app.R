@@ -210,7 +210,7 @@ status_colors <- c(
 )
 # Every other system status gets its own color (none repeat green/blue)
 other_statuses <- setdiff(status_choice, names(status_colors))
-other_status_palette <- c("#6a3d9a", "#008b8b", "#3f51b5", "#00838f", "#7cb342", "#455a64", "#9c27b0", "#00695c")
+other_status_palette <- c("#6a3d9a", "#008b8b", "#d4a017", "#ff5722", "#7cb342", "#455a64", "#9c27b0", "#00695c")
 status_colors <- c(status_colors, setNames(rep_len(other_status_palette, length(other_statuses)), other_statuses))
 phase_colors <- c(
   "Post-Construction" = "#d62728", # red

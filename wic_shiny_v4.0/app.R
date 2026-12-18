@@ -116,6 +116,14 @@ status_choice <- wic_system_status_lookup %>%
   distinct() %>%
   pull()
 
+# Muted status colors for the landing page table.
+# "Not Suspected" is always green; every other status gets a soft, distinct color.
+# To pin a specific color to a status, edit status_colors below by name.
+status_palette <- c("#4f7cac", "#8a6fa8", "#2f8f9d", "#a8607a", "#8c7a4b", "#5f7f8f")
+status_other <- setdiff(status_choice, "Not Suspected")
+status_colors <- setNames(rep(status_palette, length.out = length(status_other)), status_other)
+status_colors["Not Suspected"] <- "#2e7d4f"
+
 # Lifecycle status
 lifecycle_status <- dbGetQuery(mars_con, "select distinct system_id, lifecycle_status from external.viw_assets_smp_lifecycle_status")
 
@@ -361,6 +369,9 @@ ui <- tagList(
                               "Changed" = c(
                                 "Improved landing page load time by removing the expandable nested comments from the System WIC Status table.",
                                 "Improved WIC Investigation tab load time by switching the map to canvas rendering and removing the 100 ft buffer layer.",
+                                "System WIC Status table: Phase is highlighted only for Construction and Post-Construction, and System Status is color-coded (Not Suspected in green).",
+                                "WIC Details table: highlighting now applies to the WIC Status cell only, rather than the entire row.",
+                                "Removed keyword highlighting from the Cityworks comments in the WIC Details nested table.",
                                 "Consolidated the duplicated map-building and map-highlighting code into shared functions for easier maintenance."
                               ),
                               "Fixed" = c(
@@ -495,7 +506,27 @@ server <- function(input, output, session) {
         `Workorder ID` = colDef(width = 120),
         `Dist. Property (ft)` = colDef(width = 140, style = list(textAlign = "center")),
         `Dist. Footprint (ft)` = colDef(width = 140, style = list(textAlign = "center")),
-        Phase = colDef(width = 150)
+        # Highlight only construction-related phases (dark orange)
+        Phase = colDef(
+          width = 150,
+          style = function(value) {
+            if (value %in% c("Construction", "Post-Construction")) {
+              list(backgroundColor = "#c25e00", color = "white", fontWeight = "bold")
+            } else {
+              NULL
+            }
+          }
+        ),
+        # Color-code system status (Not Suspected = green)
+        `System Status` = colDef(
+          style = function(value) {
+            col <- unname(status_colors[as.character(value)])
+            if (is.na(col)) {
+              return(NULL)
+            }
+            list(backgroundColor = col, color = "white", fontWeight = "bold")
+          }
+        )
       )
     )
   )
@@ -769,32 +800,33 @@ server <- function(input, output, session) {
         `Dist.Prop (ft)` = colDef(width = 100, style = list(textAlign = "center")),
         `Dist.Ftp (ft)` = colDef(width = 100, style = list(textAlign = "center")),
         `Days from` = colDef(style = list(textAlign = "center")),
-        Phase = colDef(width = 130)
+        Phase = colDef(width = 130),
+        # Highlight only the WIC Status cell, not the entire row
+        `WIC Status` = colDef(
+          style = function(value) {
+            if (identical(value, "Non-issue")) {
+              list(backgroundColor = "darkgreen", color = "white", fontWeight = "bold")
+            } else if (identical(value, "Issue")) {
+              list(backgroundColor = "red", color = "white", fontWeight = "bold")
+            } else {
+              NULL
+            }
+          }
+        )
       ),
       details = function(index) {
         cw_wic_nested_notes <- wic_comments[wic_comments$workorder_id == rv$wo_stat()$workorder_id[index], ]
-        # Highlight rain/storm/GSI keywords (case-insensitive, whole words)
-        cw_wic_nested_notes$comment <- gsub("\\b(rain|rainfall|rainy|raining|rains|rained|storm|storms|storming|gsi|smp)\\b", "<span style='background-color: red; color: white;'>\\1</span>", cw_wic_nested_notes$comment, ignore.case = TRUE)
         cw_wic_nested_notes <- cw_wic_nested_notes %>%
           arrange(comment_id) %>%
           select(`Cityworks Comments on the Workorder:` = comment)
         htmltools::div(
           style = "padding: 1rem",
           reactable(cw_wic_nested_notes,
-                    list(`Cityworks Comments on the Workorder:` = colDef(html = TRUE, style = list(color = "#F5DEB3", fontWeight = "bold"))),
+                    list(`Cityworks Comments on the Workorder:` = colDef(style = list(color = "#F5DEB3", fontWeight = "bold"))),
                     theme = darkly(),
                     outlined = TRUE
           )
         )
-      },
-      rowStyle = function(index) {
-        if (rv$wo_stat()$wo_status[index] == "Non-issue") {
-          list(backgroundColor = "darkgreen")
-        } else if (rv$wo_stat()$wo_status[index] == "Issue") {
-          list(backgroundColor = "red")
-        } else {
-          NULL
-        }
       }
     )
   )

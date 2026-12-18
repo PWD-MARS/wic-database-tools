@@ -1,5 +1,5 @@
 ### Water-in-Cellar (WIC) Shiny App v4.0.1
-### Notes: Removed nested comment rows from the System WIC Status table (load-time fix);
+### Notes: Removed nested comment rows from the System WIC Status table and the map buffer layer (load-time fixes);
 ###        consolidated duplicate map code; redesigned Documentation tab.
 ### Author: Farshad Ebrahimi
 ### Last Modified: 12/18/2026
@@ -72,17 +72,6 @@ wic_smp_geom <- st_read(dsn = mars_con, Id(schema = "fieldwork", table = "tbl_wi
   st_transform(crs = 4326)
 wic_smp_geom["system_id"] <- gsub("-\\d+$", "", wic_smp_geom$smp_id)
 
-# Group by system ID and project to CRS 2272 (ft) for st_buffer
-wic_sys_geom <- wic_smp_geom %>%
-  group_by(system_id) %>%
-  summarise(system_geom = st_combine(smp_geom)) %>%
-  st_as_sf() %>%
-  st_transform(crs = 2272)
-
-# Buffer layer used to show the intersection of the buffer and WICs
-wic_sys_geom_buffered <- st_buffer(wic_sys_geom, 100) %>%
-  st_transform(crs = 4326)
-
 # Rain gauge data
 gauge_event <- dbGetQuery(mars_con, "SELECT distinct tbl_gage_event.gage_uid, tbl_gage_event.eventdatastart::date AS event_startdate FROM data.tbl_gage_event where tbl_gage_event.eventdataend > '2010-01-01'")
 gauge_sys <- dbGetQuery(mars_con, "select distinct admin.fun_smp_to_system(smp_id) as system_id, gage_uid from admin.tbl_smp_gage where smp_id like '%-%-%'")
@@ -146,22 +135,22 @@ last_update <- dbGetQuery(mars_con, "SELECT max(date) as date FROM log.tbl_scrip
 build_basemap <- function() {
   label_style <- labelOptions(style = list("font-weight" = "bold", "font-size" = "14px"))
   
-  leaflet() %>%
+  # preferCanvas draws vector layers on a single canvas instead of one SVG element per polygon
+  leaflet(options = leafletOptions(preferCanvas = TRUE)) %>%
     addProviderTiles(providers$OpenStreetMap, group = "OpenStreetMap", options = providerTileOptions(maxZoom = 19)) %>%
     addProviderTiles(providers$Esri.WorldTopoMap, group = "Esri.WorldTopoMap", options = providerTileOptions(maxZoom = 19)) %>%
     addProviderTiles(providers$Esri.WorldImagery, group = "Esri.WorldImagery", options = providerTileOptions(maxZoom = 19)) %>%
-    addPolygons(data = wic_sys_geom_buffered, color = "#00ffbf", label = paste("System ID: ", wic_sys_geom_buffered$system_id), labelOptions = label_style, group = "Buffer (100ft)") %>%
     addPolygons(data = wic_smp_geom, color = "#000000", label = paste("System ID: ", wic_smp_geom$system_id), labelOptions = label_style, group = "System", layerId = ~system_id) %>%
     addPolygons(data = wic_property_geom, color = "red", label = paste("Address: ", wic_property_geom$address), labelOptions = label_style, group = "Property Line") %>%
     addPolygons(data = wic_footprint_geom, color = "purple", label = paste("Address: ", wic_footprint_geom$address), labelOptions = label_style, group = "Footprint") %>%
     addLayersControl(
-      overlayGroups = c("System", "Buffer (100ft)", "Property Line", "Footprint"),
+      overlayGroups = c("System", "Property Line", "Footprint"),
       baseGroups = c("OpenStreetMap", "Esri.WorldTopoMap", "Esri.WorldImagery")
     ) %>%
-    hideGroup(c("Footprint", "Buffer (100ft)")) %>%
+    hideGroup("Footprint") %>%
     addLegend(
-      colors = c("#000000", "#00ffbf", "red", "purple"),
-      labels = c("System", "Buffer Area (100ft)", "WIC Property Line", "WIC Building Footprint")
+      colors = c("#000000", "red", "purple"),
+      labels = c("System", "WIC Property Line", "WIC Building Footprint")
     ) %>%
     addDrawToolbar(
       polylineOptions = drawPolylineOptions(metric = FALSE, feet = TRUE),
@@ -371,6 +360,7 @@ ui <- tagList(
                             groups = list(
                               "Changed" = c(
                                 "Improved landing page load time by removing the expandable nested comments from the System WIC Status table.",
+                                "Improved WIC Investigation tab load time by switching the map to canvas rendering and removing the 100 ft buffer layer.",
                                 "Consolidated the duplicated map-building and map-highlighting code into shared functions for easier maintenance."
                               ),
                               "Fixed" = c(

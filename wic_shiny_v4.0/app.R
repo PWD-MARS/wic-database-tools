@@ -218,7 +218,7 @@ phase_colors <- c(
 )
 # Every other construction phase gets its own color (none repeat red/orange)
 other_phases <- setdiff(conphase_list, names(phase_colors))
-other_phase_palette <- c("#f5c518", "#e91e8c", "#a0522d", "#ff8a65", "#c2185b", "#d4a017", "#8d6e63", "#ff5722")
+other_phase_palette <- c("#f5c518", "#3f51b5", "#a0522d", "#ff8a65", "#008b8b", "#d4a017", "#8d6e63", "#ff5722")
 phase_colors <- c(phase_colors, setNames(rep_len(other_phase_palette, length(other_phases)), other_phases))
 
 # WIC (work order) status colors; same colors the row highlighting used before

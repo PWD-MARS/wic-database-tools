@@ -194,8 +194,8 @@ highlight_cell_style <- function(color_map, variant = c("solid", "soft")) {
       return(NULL)
     }
     if (variant == "solid") {
-      # Solid fill, bold white text, centered (System Status, WIC Status)
-      list(backgroundColor = col, color = "white", fontWeight = "bold", textAlign = "center")
+      # Solid fill, bold dark text, centered (System Status, WIC Status)
+      list(backgroundColor = col, color = "#111111", fontWeight = "bold", textAlign = "center")
     } else {
       # Soft tint with a thick colored left edge, regular white text, left-aligned (Phase)
       list(backgroundColor = paste0(col, "55"), color = "white", fontWeight = "normal", borderLeft = paste0("6px solid ", col))
@@ -221,8 +221,8 @@ other_phases <- setdiff(conphase_list, names(phase_colors))
 other_phase_palette <- c("#f5c518", "#3f51b5", "#a0522d", "#ff8a65", "#008b8b", "#d4a017", "#8d6e63", "#ff5722")
 phase_colors <- c(phase_colors, setNames(rep_len(other_phase_palette, length(other_phases)), other_phases))
 
-# WIC (work order) status colors; same colors the row highlighting used before
-wo_status_colors <- c("Non-issue" = "darkgreen", "Issue" = "red")
+# WIC (work order) status colors 
+wo_status_colors <- c("Non-issue" = "darkgreen", "Issue" = "red", "Pending Investigation" = "#5dade2")
 
 # 1.0 Define UI ----
 ui <- tagList(
@@ -488,6 +488,9 @@ server <- function(input, output, session) {
     select(wic_system_uid) %>%
     pull()
   
+  # Holds WIC statuses so saves on the Investigation tab show up on the landing page
+  rv$wo_status_current <- reactiveVal(distinct(select(wic_sys, wic_system_uid, wo_status)))
+  
   # Reactive filters
   rv$date_filter <- reactive(ifelse(input$date_range == "To-Date", return(q_list), return(input$f_q)))
   rv$sys_filter <- reactive(ifelse(input$system_id == "All", return(system_id_all), return(input$system_id)))
@@ -497,6 +500,8 @@ server <- function(input, output, session) {
   
   ## 2.2 Reactive filtering for tab "System WIC Status" ----
   rv$wic_table_filter <- reactive(wic_sys %>%
+                                    select(-wo_status) %>%
+                                    inner_join(rv$wo_status_current(), by = "wic_system_uid") %>%
                                     inner_join(rv$wic_system_status(), by = "system_id") %>%
                                     filter(wic_system_uid %in% rv$recent_wic_filter() &
                                              quarter %in% rv$date_filter() &
@@ -519,6 +524,7 @@ server <- function(input, output, session) {
           Phase = phase,
           `Dist. Property (ft)` = property_dist_ft,
           `Dist. Footprint (ft)` = footprint_dist_ft,
+          `WIC Status` = wo_status,
           `System Status` = status
         ),
       fullWidth = TRUE,
@@ -536,6 +542,7 @@ server <- function(input, output, session) {
         `Dist. Property (ft)` = colDef(width = 140, style = list(textAlign = "center")),
         `Dist. Footprint (ft)` = colDef(width = 140, style = list(textAlign = "center")),
         Phase = colDef(width = 150, style = highlight_cell_style(phase_colors, "soft")),
+        `WIC Status` = colDef(width = 180, style = highlight_cell_style(wo_status_colors)),
         `System Status` = colDef(style = highlight_cell_style(status_colors))
       )
     )
@@ -812,7 +819,7 @@ server <- function(input, output, session) {
         `Days from` = colDef(style = list(textAlign = "center")),
         Phase = colDef(width = 130),
         # Highlight only the WIC Status cell (not the whole row)
-        `WIC Status` = colDef(style = highlight_cell_style(wo_status_colors))
+        `WIC Status` = colDef(width = 180, style = highlight_cell_style(wo_status_colors))
       ),
       details = function(index) {
         cw_wic_nested_notes <- wic_comments[wic_comments$workorder_id == rv$wo_stat()$workorder_id[index], ]
@@ -871,6 +878,7 @@ server <- function(input, output, session) {
       # Re-query WICs and rebuild the work order table so the new status is displayed
       wic_sys_refreshed <- dbGetQuery(mars_con, "SELECT *, data.fun_date_to_fiscal_quarter(date) as quarter FROM fieldwork.viw_wics_100ft_dev")
       rv$wo_stat <- reactive(build_wo_stat(wic_sys_refreshed))
+      rv$wo_status_current(distinct(select(wic_sys_refreshed, wic_system_uid, wo_status)))
       
       reset("sys_stat_table")
       reset("wo_stat_table")
